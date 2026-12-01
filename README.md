@@ -222,6 +222,14 @@ create policy "clinic full access" on patients
   for all to anon using (true) with check (true);
 ```
 
+### If the table already existed with a unique phone number
+
+A phone number can be shared (a parent registering several children), so the table must not have a
+unique constraint or index covering `phone` alone. A brand-new table created with the SQL above does
+not have one. If an older table does, the **Cloud** panel includes a one-paste block under
+“Reusing an older table? Allow shared phone numbers”. It drops only a single-column unique
+constraint/index on `phone`, leaves registration numbers unique, and does not modify any rows.
+
 ## Restoring the clinic's existing records
 
 Try these in order — each one is local to the browser that was actually used:

@@ -228,6 +228,51 @@ alter table patients enable row level security;
 create policy "clinic full access" on patients
   for all to anon using (true) with check (true);</code>
     </details>
+    <details style="margin-top:.6rem">
+      <summary style="cursor:pointer;font-size:.85rem;font-weight:600">Reusing an older table? Allow shared phone numbers</summary>
+      <p class="hint" style="margin:.45rem 0">
+        Run this once in the Supabase SQL editor. It removes only a unique constraint or unique index
+        that covers the phone column on its own. Registration numbers stay unique, and no patient rows
+        are changed or deleted.
+      </p>
+      <code class="sql">-- A phone number may be shared (a parent registers several children).
+do $$
+declare c record;
+begin
+  for c in
+    select conname from pg_constraint
+    where conrelid = 'public.patients'::regclass
+      and contype = 'u'
+      and conkey = array(
+        select attnum from pg_attribute
+        where attrelid = 'public.patients'::regclass and attname = 'phone'
+      )
+  loop
+    execute format('alter table public.patients drop constraint %I', c.conname);
+  end loop;
+end $$;
+
+-- Also drop a standalone unique index on phone, if one was created directly.
+do $$
+declare i record;
+begin
+  for i in
+    select ic.relname as idx
+    from pg_index x
+    join pg_class t on t.oid = x.indrelid
+    join pg_namespace n on n.oid = t.relnamespace
+    join pg_class ic on ic.oid = x.indexrelid
+    where n.nspname = 'public' and t.relname = 'patients'
+      and x.indisunique and not x.indisprimary and x.indnkeyatts = 1
+      and x.indkey[0] = (
+        select attnum from pg_attribute
+        where attrelid = t.oid and attname = 'phone'
+      )
+  loop
+    execute format('drop index if exists public.%I', i.idx);
+  end loop;
+end $$;</code>
+    </details>
   </div>
 </div>
 
