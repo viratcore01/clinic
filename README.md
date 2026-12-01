@@ -181,8 +181,10 @@ newest one automatically, clear the device's site data and open the page again.
 > the token. If she deletes a patient, you still have every earlier snapshot and
 > can restore it.
 
-Records are matched on registration number, then phone, then name, so nothing is duplicated when the
-old data, the second copy and the cloud copy are merged.
+Records are matched on registration number first. Phone and name are only fallbacks for rows that
+have no registration number, and a fallback never merges two rows that could be different people
+(for example two siblings who share a phone), so nothing is duplicated and nothing is collapsed when
+the old data, the second copy and the cloud copy are merged.
 
 Registration numbers must be unique, but a phone number does not have to be: a parent can register
 several children with the same mobile. Each patient still has its own `uid`, and every edit, delete,
