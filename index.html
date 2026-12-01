@@ -526,16 +526,26 @@ create policy "clinic full access" on patients
 
       var existing = byUid[candidate.uid] || (reg && byReg[reg]) || null;
 
-      // Phone numbers are shared inside families, so a phone match only
-      // counts when the two registration numbers cannot disagree.
+      // A phone number may be shared (a parent registers several children
+      // with the same mobile), so a phone match alone must never decide that
+      // two rows are the same patient. Merge on a phone match only when it
+      // cannot be a different person: both rows are missing a registration
+      // number, or the names agree exactly and one side has no registration
+      // number yet (an older copy being repaired with its number).
       if (!existing && phone && byPhone[phone]) {
         var phoneRow = byPhone[phone];
         var phoneReg = slug(phoneRow.reg);
-        if (!reg || !phoneReg || phoneReg === reg) existing = phoneRow;
+        var sameName = !!name && slug(phoneRow.name) === name;
+        if ((!reg && !phoneReg) || (sameName && (!reg || !phoneReg))) existing = phoneRow;
       }
 
       // Last resort: a record with neither a registration number nor a phone.
-      if (!existing && !reg && !phone && name && byName[name]) existing = byName[name];
+      // The stored row has to be equally blank, otherwise this is a different
+      // patient who happens to have the same name.
+      if (!existing && !reg && !phone && name && byName[name]) {
+        var nameRow = byName[name];
+        if (!slug(nameRow.reg) && !digits(nameRow.phone)) existing = nameRow;
+      }
 
       if (!existing) {
         targetRows.push(candidate);
@@ -868,9 +878,11 @@ create policy "clinic full access" on patients
     }
     if (cloudState === 'syncing') { el.className = 'pill warn'; el.textContent = 'cloud: syncing…'; return; }
     if (cloudState === 'ok') {
-      el.className = 'pill ok';
-      el.textContent = 'cloud: synced';
-      el.title = state.cloudLastSync ? 'Last sync ' + new Date(state.cloudLastSync).toLocaleString() : 'Synced';
+      var partial = !!cloudDetail;
+      el.className = 'pill' + (partial ? ' warn' : ' ok');
+      el.textContent = partial ? 'cloud: partial' : 'cloud: synced';
+      el.title = (partial ? cloudDetail + ' ' : '') +
+        (state.cloudLastSync ? 'Last sync ' + new Date(state.cloudLastSync).toLocaleString() : 'Synced');
       return;
     }
     el.className = 'pill bad';
@@ -1638,19 +1650,30 @@ create policy "clinic full access" on patients
 
       /* 3. Push records the cloud does not have yet. */
       var pending = state.rows.filter(function (r) { return r.cloudId == null; });
+      var skipped = 0;
       for (var i = 0; i < pending.length; i++) {
         var row = pending[i];
-        var ins = await withTimeout(
-          table().insert({ name: row.name, phone: row.phone, reg: row.reg }).select('id').single(),
-          15000, 'Cloud upload'
-        );
-        if (ins.error) throw ins.error;
-        if (ins.data && ins.data.id != null) row.cloudId = ins.data.id;
+        try {
+          var ins = await withTimeout(
+            table().insert({ name: row.name, phone: row.phone, reg: row.reg }).select('id').single(),
+            15000, 'Cloud upload'
+          );
+          if (ins.error) throw ins.error;
+          if (ins.data && ins.data.id != null) row.cloudId = ins.data.id;
+        } catch (rowErr) {
+          // If the cloud table still carries an old unique index (for example
+          // on `phone`), one refused row must not stop every other record from
+          // syncing. The record stays on this device and is retried next time.
+          skipped++;
+          console.warn('[cloud sync] cloud refused a record:', (rowErr && rowErr.message) || rowErr);
+        }
       }
 
       state.cloudLastSync = Date.now();
       cloudState = 'ok';
-      cloudDetail = '';
+      cloudDetail = skipped
+        ? skipped + ' record' + (skipped === 1 ? '' : 's') + ' could not be uploaded; they are still saved on this device.'
+        : '';
       persist();
       renderCloudStatus();
     } catch (err) {
