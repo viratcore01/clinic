@@ -184,6 +184,11 @@ newest one automatically, clear the device's site data and open the page again.
 Records are matched on registration number, then phone, then name, so nothing is duplicated when the
 old data, the second copy and the cloud copy are merged.
 
+Registration numbers must be unique, but a phone number does not have to be: a parent can register
+several children with the same mobile. Each patient still has its own `uid`, and every edit, delete,
+note and cloud link works from that id, never from the phone number. Searching a shared number lists
+every patient who uses it.
+
 ### Restoring from a Supabase CSV export
 
 Supabase → Table editor → `patients` → **Export as CSV**, then press **Restore** in this page and pick

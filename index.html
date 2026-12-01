@@ -996,12 +996,16 @@ create policy "clinic full access" on patients
       return;
     }
 
+    // Registration numbers identify one patient and must stay unique.
+    // A phone number may be shared (parents register several children with
+    // the same mobile), so it is deliberately not checked here. Patients are
+    // identified everywhere else by uid, never by phone.
     var dup = state.rows.filter(function (r) {
-      return r.uid !== editUid && (slug(r.reg) === slug(reg) || (digits(r.phone) && digits(r.phone) === digits(phone)));
+      return r.uid !== editUid && slug(r.reg) === slug(reg);
     });
 
     if (dup.length) {
-      toast('Another record already uses that registration number or phone (' + dup[0].name + ').');
+      toast('Another record already uses that registration number (' + dup[0].name + ').');
       return;
     }
 
